@@ -1,0 +1,340 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+
+<Layout title="Octagon TV Mode">
+  <main id="carousel-container">
+    <div id="activity-display" class="activity-card">
+      <div class="loading">Cargando actividades...</div>
+    </div>
+    <div id="progress-bar">
+      <div id="progress-fill"></div>
+    </div>
+    <div id="indicator-dots"></div>
+  </main>
+</Layout>
+
+<style>
+  main {
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+    color: white;
+    position: relative;
+  }
+
+  .activity-card {
+    width: 90%;
+    max-width: 1600px;
+    height: 70vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    padding: 4rem;
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 2rem;
+    backdrop-filter: blur(10px);
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+    transition: opacity 0.5s ease-in-out;
+  }
+
+  .activity-card .type-badge {
+    font-size: 1.5rem;
+    text-transform: uppercase;
+    letter-spacing: 0.3em;
+    color: #64ffda;
+    margin-bottom: 2rem;
+    font-weight: 600;
+  }
+
+  .activity-card .title {
+    font-size: 4rem;
+    font-weight: 700;
+    line-height: 1.2;
+    margin-bottom: 2rem;
+    text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
+  }
+
+  .activity-card .description {
+    font-size: 2rem;
+    line-height: 1.6;
+    opacity: 0.9;
+    max-width: 1200px;
+  }
+
+  .activity-card .date {
+    position: absolute;
+    bottom: 2rem;
+    font-size: 1.2rem;
+    opacity: 0.7;
+  }
+
+  .loading {
+    font-size: 2rem;
+    opacity: 0.7;
+  }
+
+  .error {
+    color: #ff6b6b;
+    font-size: 2rem;
+  }
+
+  #progress-bar {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 8px;
+    background: rgba(255, 255, 255, 0.2);
+  }
+
+  #progress-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #64ffda, #00bcd4);
+    transition: width 0.1s linear;
+  }
+
+  #indicator-dots {
+    position: fixed;
+    bottom: 30px;
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+  }
+
+  #indicator-dots .dot {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.3);
+    transition: all 0.3s ease;
+    cursor: pointer;
+  }
+
+  #indicator-dots .dot.active {
+    background: #64ffda;
+    transform: scale(1.3);
+  }
+
+  /* Activity type colors */
+  .type-announcement { color: #ffb347; }
+  .type-guide { color: #77dd77; }
+  .type-event { color: #ff6b6b; }
+  .type-course { color: #89cff0; }
+
+  @media (max-width: 1200px) {
+    .activity-card .title {
+      font-size: 3rem;
+    }
+    .activity-card .description {
+      font-size: 1.5rem;
+    }
+  }
+
+  @media (max-width: 768px) {
+    .activity-card {
+      padding: 2rem;
+    }
+    .activity-card .title {
+      font-size: 2rem;
+    }
+    .activity-card .description {
+      font-size: 1.2rem;
+    }
+  }
+</style>
+
+<script>
+  interface Activity {
+    id: string;
+    type: 'announcement' | 'guide' | 'event' | 'course';
+    title: string;
+    context: string;
+    publishedDate: string;
+  }
+
+  const API_URL = 'https://pnfi.alwaysdata.net/api/activities';
+  const ROTATION_INTERVAL = 5000; // 5 seconds
+  const FETCH_INTERVAL = 30000; // 30 seconds
+
+  let activities: Activity[] = [];
+  let currentIndex = 0;
+  let rotationTimer: ReturnType<typeof setInterval> | null = null;
+  let progressTimer: ReturnType<typeof setInterval> | null = null;
+
+  const activityDisplay = document.getElementById('activity-display');
+  const progressFill = document.getElementById('progress-fill');
+  const indicatorDots = document.getElementById('indicator-dots');
+
+  function formatDate(dateString: string): string {
+    try {
+      const date = new Date(dateString);
+      return date.toLocaleDateString('es-ES', {
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    } catch {
+      return dateString;
+    }
+  }
+
+  function getTypeLabel(type: string): string {
+    const labels: Record<string, string> = {
+      announcement: 'Anuncio',
+      guide: 'Guía',
+      event: 'Evento',
+      course: 'Curso'
+    };
+    return labels[type] ?? type;
+  }
+
+  function renderActivity(activity: Activity): void {
+    if (!activityDisplay) return;
+
+    activityDisplay.innerHTML = `
+      <div class="type-badge type-${activity.type}">${getTypeLabel(activity.type)}</div>
+      <h1 class="title">${activity.title}</h1>
+      <p class="description">${activity.context}</p>
+      <p class="date">${formatDate(activity.publishedDate)}</p>
+    `;
+  }
+
+  function renderDots(): void {
+    if (!indicatorDots) return;
+
+    indicatorDots.innerHTML = activities
+      .map((_, index) => `<span class="dot ${index === currentIndex ? 'active' : ''}" data-index="${index}"></span>`)
+      .join('');
+
+    // Add click handlers to dots
+    indicatorDots.querySelectorAll('.dot').forEach((dot) => {
+      dot.addEventListener('click', (e) => {
+        const target = e.target as HTMLElement;
+        const index = parseInt(target.dataset['index'] ?? '0', 10);
+        goToSlide(index);
+      });
+    });
+  }
+
+  function updateDots(): void {
+    if (!indicatorDots) return;
+
+    indicatorDots.querySelectorAll('.dot').forEach((dot, index) => {
+      dot.classList.toggle('active', index === currentIndex);
+    });
+  }
+
+  function startProgressBar(): void {
+    if (progressFill) {
+      progressFill.style.width = '0%';
+    }
+
+    let progress = 0;
+    const step = 100 / (ROTATION_INTERVAL / 100); // Update every 100ms
+
+    if (progressTimer) {
+      clearInterval(progressTimer);
+    }
+
+    progressTimer = setInterval(() => {
+      progress += step;
+      if (progressFill) {
+        progressFill.style.width = `${Math.min(progress, 100)}%`;
+      }
+    }, 100);
+  }
+
+  function goToSlide(index: number): void {
+    currentIndex = index;
+    const activity = activities[currentIndex];
+    if (activity) {
+      renderActivity(activity);
+      updateDots();
+      startProgressBar();
+    }
+
+    // Reset rotation timer
+    if (rotationTimer) {
+      clearInterval(rotationTimer);
+    }
+    startRotation();
+  }
+
+  function nextSlide(): void {
+    if (activities.length === 0) return;
+    currentIndex = (currentIndex + 1) % activities.length;
+    const activity = activities[currentIndex];
+    if (activity) {
+      renderActivity(activity);
+      updateDots();
+      startProgressBar();
+    }
+  }
+
+  function startRotation(): void {
+    if (rotationTimer) {
+      clearInterval(rotationTimer);
+    }
+    rotationTimer = setInterval(nextSlide, ROTATION_INTERVAL);
+    startProgressBar();
+  }
+
+  async function fetchActivities(): Promise<void> {
+    try {
+      const response = await fetch(API_URL);
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+      const data = await response.json() as Activity[];
+      
+      if (Array.isArray(data) && data.length > 0) {
+        activities = data;
+        
+        // Keep current index valid
+        if (currentIndex >= activities.length) {
+          currentIndex = 0;
+        }
+
+        const activity = activities[currentIndex];
+        if (activity) {
+          renderActivity(activity);
+        }
+        renderDots();
+
+        // Start rotation if not already running
+        if (!rotationTimer) {
+          startRotation();
+        }
+      } else if (activities.length === 0) {
+        showError('No hay actividades disponibles');
+      }
+    } catch (error) {
+      console.error('Error fetching activities:', error);
+      if (activities.length === 0) {
+        showError('Error al cargar las actividades');
+      }
+    }
+  }
+
+  function showError(message: string): void {
+    if (activityDisplay) {
+      activityDisplay.innerHTML = `<div class="error">${message}</div>`;
+    }
+  }
+
+  // Initial fetch
+  fetchActivities();
+
+  // Set up periodic fetching every 30 seconds
+  setInterval(fetchActivities, FETCH_INTERVAL);
+</script>
