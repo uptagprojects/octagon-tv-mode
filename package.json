@@ -1,0 +1,22 @@
+{
+  "name": "octagon-tv-mode",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Cartelera informativa basada en Octagon API",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@astrojs/react": "^4.4.2",
+    "astro": "^5.16.0",
+    "octagon-ui": "^1.0.11",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "typescript": "^5.9.3"
+  }
+}
